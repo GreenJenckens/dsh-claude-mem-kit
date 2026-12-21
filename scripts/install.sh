@@ -131,7 +131,9 @@ if [ ! -f "$BUNDLE_DIR/package.json" ]; then
   have npx || die "npx was not found on PATH."
   info "Provisioning Claude-Mem $CLAUDE_MEM_VERSION"
   BOOTSTRAP_PROFILE="$(node -p '"dsh-mem-bootstrap-" + require("crypto").randomBytes(6).toString("hex")')"
-  npx -y "claude-mem@$CLAUDE_MEM_VERSION" install --ide dsh --dsh-profile "$BOOTSTRAP_PROFILE" --provider openrouter --no-auto-start || true
+  # Use the local, account-free setup path. Kit tuning selects the actual observer later.
+  DO_NOT_TRACK=1 CLAUDE_MEM_ONLINE_OPTIN=false npx -y "claude-mem@$CLAUDE_MEM_VERSION" install \
+    --ide dsh --dsh-profile "$BOOTSTRAP_PROFILE" --provider claude --no-auto-start </dev/null || true
   INSPECTION_ARGS+=("$CLAUDE_MEM_VERSION")
 fi
 INSTALLATION="$(node "${INSPECTION_ARGS[@]}")" ||

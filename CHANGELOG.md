@@ -4,6 +4,7 @@
 
 - Pin new installations to Claude-Mem 17.17.0 on Windows, Linux and macOS.
 - Check the DSH adapter before linking and prefer the matching versioned Claude-Mem worker, with marketplace fallback.
+- Provision fresh installs without upstream account enrollment or worker autostart.
 - Preserve shared existing installations and stop deleting the fixed bootstrap profile.
 - Align the Node.js requirement with the upstream npm package.
 

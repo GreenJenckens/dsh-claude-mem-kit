@@ -88,11 +88,20 @@ $fresh = -not (Test-Path (Join-Path $bundleDir 'package.json'))
 if ($fresh) {
     if (-not (Have 'npx')) { Fail 'npx was not found on PATH.' }
     Info "Claude-Mem is not installed yet; provisioning worker + marketplace (a few minutes)"
-    Info 'The official installer may report a failure for its own DSH step - that is expected on this DSH version.'
-    Info 'This kit wires the DSH profile itself right after the download, so the failure is harmless.'
+    Info 'Provisioning local Claude-Mem files without starting a worker or enrolling a cloud account.'
     $bootstrapName = "dsh-mem-bootstrap-$([guid]::NewGuid().ToString('N').Substring(0,12))"
-    $bootstrapArgs = @('install', '--ide', 'dsh', '--dsh-profile', $bootstrapName, '--provider', 'openrouter', '--no-auto-start')
-    & npx -y "claude-mem@$ClaudeMemVersion" @bootstrapArgs
+    $bootstrapArgs = @('install', '--ide', 'dsh', '--dsh-profile', $bootstrapName, '--provider', 'claude', '--no-auto-start')
+    # Use the local, account-free setup path. Kit tuning selects the actual observer later.
+    $previousOnlineOptIn = $env:CLAUDE_MEM_ONLINE_OPTIN
+    $previousDoNotTrack = $env:DO_NOT_TRACK
+    try {
+        $env:CLAUDE_MEM_ONLINE_OPTIN = 'false'
+        $env:DO_NOT_TRACK = '1'
+        '' | & npx -y "claude-mem@$ClaudeMemVersion" @bootstrapArgs
+    } finally {
+        $env:CLAUDE_MEM_ONLINE_OPTIN = $previousOnlineOptIn
+        $env:DO_NOT_TRACK = $previousDoNotTrack
+    }
 }
 $inspectionArgs = @($inspector, $marketplace)
 if ($fresh) { $inspectionArgs += $ClaudeMemVersion }
