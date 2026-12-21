@@ -7,7 +7,7 @@
 param(
     [string]$DshHome = (Join-Path $env:USERPROFILE '.dsh'),
     [string]$Profile = 'desktop',
-    [string]$ClaudeMemVersion = '15.9.0',
+    [string]$ClaudeMemVersion = '17.17.0',
     [string]$ObserverKey = '',
     [switch]$SkipTuning,
     [switch]$SkipBridge,
@@ -37,15 +37,16 @@ $bundleDir = Join-Path $marketplace 'dsh'
 $profileDir = Join-Path $DshHome "profiles\$Profile"
 $memDir = Join-Path $env:USERPROFILE '.claude-mem'
 $settingsPath = Join-Path $memDir 'settings.json'
-$worker = Join-Path $marketplace 'plugin\scripts\worker-service.cjs'
+$inspector = Join-Path $lib 'inspect-claude-mem.mjs'
 
 if ($DryRun) {
     Write-Host '[kit] dry run - nothing will be changed' -ForegroundColor Cyan
     Write-Host ''
     Write-Host "  profile:     $Profile ($profileDir)"
     Write-Host "  claude-mem:  $bundleDir"
+    Write-Host "  fresh install version: $ClaudeMemVersion"
     Write-Host "  settings:    $settingsPath"
-    if (-not (Have 'node')) { Write-Host '  node:        NOT FOUND (Node.js 20+ is required)' -ForegroundColor Yellow }
+    if (-not (Have 'node')) { Write-Host '  node:        NOT FOUND (Node.js 20.19+ (20.x) or 22.12+ is required)' -ForegroundColor Yellow }
     else { Write-Host "  node:        $(& node --version)" }
     if (-not (Have 'pnpm')) { Write-Host '  pnpm:        not found (will be installed through corepack / npm)' -ForegroundColor Yellow }
     else { Write-Host "  pnpm:        $(& pnpm --version)" }
@@ -65,9 +66,12 @@ if ($DryRun) {
 }
 
 Step 'Checking Node.js'
-if (-not (Have 'node')) { Fail 'Node.js 20+ was not found on PATH. Install it from https://nodejs.org and re-run.' }
+if (-not (Have 'node')) { Fail 'Node.js 20.19+ (20.x) or 22.12+ was not found on PATH. Install it from https://nodejs.org and re-run.' }
 $nodeVersion = [version](((& node --version) -replace '^v', '').Split('-')[0])
-if ($nodeVersion.Major -lt 20) { Fail "Node.js 20+ is required (found $nodeVersion)." }
+if (-not (($nodeVersion.Major -eq 20 -and $nodeVersion.Minor -ge 19) -or
+    ($nodeVersion.Major -eq 22 -and $nodeVersion.Minor -ge 12) -or $nodeVersion.Major -gt 22)) {
+    Fail "Node.js 20.19+ (20.x) or 22.12+ is required (found $nodeVersion)."
+}
 Info "node $nodeVersion"
 
 Step 'Checking pnpm'
@@ -80,21 +84,25 @@ if (-not (Have 'pnpm')) {
 Info "pnpm $(& pnpm --version)"
 
 Step 'Locating Claude-Mem'
-if (-not (Test-Path (Join-Path $bundleDir 'package.json'))) {
+$fresh = -not (Test-Path (Join-Path $bundleDir 'package.json'))
+if ($fresh) {
     if (-not (Have 'npx')) { Fail 'npx was not found on PATH.' }
     Info "Claude-Mem is not installed yet; provisioning worker + marketplace (a few minutes)"
     Info 'The official installer may report a failure for its own DSH step - that is expected on this DSH version.'
     Info 'This kit wires the DSH profile itself right after the download, so the failure is harmless.'
-    $bootstrapArgs = @('install', '--ide', 'dsh', '--dsh-profile', 'dsh-mem-bootstrap', '--provider', 'openrouter', '--no-auto-start')
+    $bootstrapName = "dsh-mem-bootstrap-$([guid]::NewGuid().ToString('N').Substring(0,12))"
+    $bootstrapArgs = @('install', '--ide', 'dsh', '--dsh-profile', $bootstrapName, '--provider', 'openrouter', '--no-auto-start')
     & npx -y "claude-mem@$ClaudeMemVersion" @bootstrapArgs
-    $bootstrapProfile = Join-Path $DshHome 'profiles\dsh-mem-bootstrap'
-    if (Test-Path $bootstrapProfile) {
-        Remove-Item $bootstrapProfile -Recurse -Force -ErrorAction SilentlyContinue
-        Info 'removed throwaway profile dsh-mem-bootstrap'
-    }
-    if (-not (Test-Path (Join-Path $bundleDir 'package.json'))) {
-        Fail "Claude-Mem marketplace is still missing at $bundleDir. Run 'npx -y claude-mem@$ClaudeMemVersion install --ide dsh --dsh-profile web' manually, then re-run this script."
-    }
+}
+$inspectionArgs = @($inspector, $marketplace)
+if ($fresh) { $inspectionArgs += $ClaudeMemVersion }
+$inspected = & node @inspectionArgs
+if ($LASTEXITCODE -ne 0) { Fail 'Could not verify the Claude-Mem adapter and worker; no DSH profile was linked.' }
+$installed = $inspected | ConvertFrom-Json
+$worker = $installed.worker
+Info "Claude-Mem adapter: $($installed.version)"
+if (-not $fresh -and $installed.version -ne $ClaudeMemVersion) {
+    Warn "Reusing installed Claude-Mem $($installed.version); this kit does not upgrade a shared installation."
 }
 Info "bundle: $bundleDir"
 

@@ -4,7 +4,7 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
   <a href="https://github.com/GreenJenckens/dsh-claude-mem-kit/releases"><img alt="release" src="https://img.shields.io/github/v/release/GreenJenckens/dsh-claude-mem-kit?color=4D6BFE"></a>
   <a href="https://github.com/GreenJenckens/dsh-claude-mem-kit/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/GreenJenckens/dsh-claude-mem-kit/actions/workflows/ci.yml/badge.svg"></a>
-  <img alt="claude-mem 15.9" src="https://img.shields.io/badge/claude--mem-15.9.0-111111">
+  <img alt="claude-mem 17.17" src="https://img.shields.io/badge/claude--mem-17.17.0-111111">
   <img alt="platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS-2ea44f">
   <img alt="observer spend" src="https://img.shields.io/badge/observer%20spend-~10%25-brightgreen">
   <a href="https://greenjenckens.github.io/dsh-claude-mem-kit/"><img alt="docs" src="https://img.shields.io/badge/docs-landing%20page-0b0f17"></a>
@@ -19,6 +19,9 @@
 > Claude-Mem project, DeepSeek, or the authors of the DSH adapter it installs.
 
 ---
+
+
+Fresh installations default to Claude-Mem **17.17.0**. Use Node.js 22.12+ (or 20.19+ on the 20.x line). The kit reuses an existing shared Claude-Mem installation without replacing it. To upgrade that installation, use Claude-Mem’s official updater first, then rerun the kit to refresh the DSH wiring.
 
 ## Contents
 
@@ -198,8 +201,7 @@ Claude-Mem does not advertise its own `work_state_write`.
 **Where is my memory stored?** `~/.claude-mem` (SQLite + local Chroma vectors +
 logs). Treat it as sensitive; it contains session content.
 
-**How do I update?** Re-run the installer (it is idempotent); update the
-`--claude-mem-version` to move to a newer Claude-Mem.
+**How do I update?** Update Claude-Mem using its official updater, then rerun this kit to reconnect DSH. For a fresh install, override the version with `--claude-mem-version` or `-ClaudeMemVersion`.
 
 **Does it work with a remote worker?** The plugin supports `DSH_MEM_BASE_URL`,
 but this kit targets a local worker and a local transcript watch.

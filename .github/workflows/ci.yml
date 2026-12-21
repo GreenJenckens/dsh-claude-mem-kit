@@ -54,6 +54,20 @@ jobs:
         run: |
           node -e "for (const f of ['config/settings.example.json','config/transcript-watch.example.json']) { JSON.parse(require('fs').readFileSync(f,'utf8')); console.log('OK ' + f) }"
 
+      - name: Claude-Mem layout tests
+        shell: bash
+        run: node --test tests/inspect-claude-mem.test.mjs
+
+      - name: Verify published Claude-Mem package
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          npm pack claude-mem@17.17.0 --ignore-scripts --pack-destination "$tmp" >/dev/null
+          tar -xzf "$tmp/claude-mem-17.17.0.tgz" -C "$tmp"
+          node scripts/lib/inspect-claude-mem.mjs "$tmp/package" 17.17.0
+
       - name: No committed secrets
         shell: bash
         run: |
