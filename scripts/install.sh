@@ -13,7 +13,7 @@ LIB="$REPO_ROOT/scripts/lib"
 
 DSH_HOME="${DSH_HOME:-$HOME/.dsh}"
 PROFILE="web"
-CLAUDE_MEM_VERSION="15.9.0"
+CLAUDE_MEM_VERSION="17.17.0"
 OBSERVER_KEY=""
 SKIP_TUNING=0
 SKIP_BRIDGE=0
@@ -27,7 +27,7 @@ Usage: scripts/install.sh [options]
 Options:
   --profile <name>          DSH profile to wire (default: web; desktop needs the app)
   --dsh-home <dir>          DSH home (default: $DSH_HOME or ~/.dsh)
-  --claude-mem-version <v>  Claude-Mem version to install (default: 15.9.0)
+  --claude-mem-version <v>  Claude-Mem version to install (default: 17.17.0)
   --observer-key <key>      Observer API key (skip the prompt)
   --skip-tuning             Do not touch ~/.claude-mem/settings.json
   --skip-bridge             Do not install/start the observer bridge
@@ -78,9 +78,9 @@ esac
 info "platform: $PLATFORM"
 
 step "Checking Node.js"
-have node || die "Node.js 20+ was not found on PATH. Install it from https://nodejs.org and re-run."
-NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
-[ "$NODE_MAJOR" -ge 20 ] || die "Node.js 20+ is required (found $(node --version))."
+have node || die "Node.js 20.19+ (20.x) or 22.12+ was not found on PATH. Install it from https://nodejs.org and re-run."
+node -e 'const [major, minor] = process.versions.node.split(".").map(Number); if (!((major === 20 && minor >= 19) || (major === 22 && minor >= 12) || major > 22)) process.exit(1)' ||
+  die "Node.js 20.19+ (20.x) or 22.12+ is required (found $(node --version))."
 NODE_BIN="$(command -v node)"
 info "node $(node --version)"
 
@@ -93,6 +93,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
   echo "  platform:    $PLATFORM"
   echo "  profile:     $PROFILE ($PROFILE_DIR)"
   echo "  claude-mem:  $BUNDLE_DIR"
+  echo "  fresh install version: $CLAUDE_MEM_VERSION"
   echo "  settings:    $HOME/.claude-mem/settings.json"
   if have pnpm; then
     echo "  pnpm:        $(pnpm --version)"
@@ -125,17 +126,23 @@ fi
 have pnpm && info "pnpm $(pnpm --version)"
 
 step "Locating Claude-Mem"
+INSPECTION_ARGS=("$LIB/inspect-claude-mem.mjs" "$MARKETPLACE")
 if [ ! -f "$BUNDLE_DIR/package.json" ]; then
   have npx || die "npx was not found on PATH."
-  info "Claude-Mem is not installed yet; provisioning worker + marketplace (a few minutes)"
-  if [ "$DRY_RUN" -eq 1 ]; then
-    info "would run: npx -y claude-mem@$CLAUDE_MEM_VERSION install --ide dsh --dsh-profile dsh-mem-bootstrap --provider openrouter --no-auto-start"
-  else
-    info "The official installer may report a failure for its own DSH step; the kit wires the profile itself."
-    npx -y "claude-mem@$CLAUDE_MEM_VERSION" install --ide dsh --dsh-profile dsh-mem-bootstrap --provider openrouter --no-auto-start || true
-    rm -rf "$DSH_HOME/profiles/dsh-mem-bootstrap"
-  fi
-  [ -f "$BUNDLE_DIR/package.json" ] || die "Claude-Mem marketplace is missing at $BUNDLE_DIR. Run 'npx -y claude-mem@$CLAUDE_MEM_VERSION install --ide dsh --dsh-profile web' manually, then re-run."
+  info "Provisioning Claude-Mem $CLAUDE_MEM_VERSION"
+  BOOTSTRAP_PROFILE="$(node -p '"dsh-mem-bootstrap-" + require("crypto").randomBytes(6).toString("hex")')"
+  # Use the local, account-free setup path. Kit tuning selects the actual observer later.
+  DO_NOT_TRACK=1 CLAUDE_MEM_ONLINE_OPTIN=false npx -y "claude-mem@$CLAUDE_MEM_VERSION" install \
+    --ide dsh --dsh-profile "$BOOTSTRAP_PROFILE" --provider claude --no-auto-start </dev/null || true
+  INSPECTION_ARGS+=("$CLAUDE_MEM_VERSION")
+fi
+INSTALLATION="$(node "${INSPECTION_ARGS[@]}")" ||
+  die "Could not verify the Claude-Mem adapter and worker; no DSH profile was linked."
+INSTALLED_VERSION="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).version)' "$INSTALLATION")"
+WORKER="$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).worker)' "$INSTALLATION")"
+info "Claude-Mem adapter: $INSTALLED_VERSION"
+if [ "${#INSPECTION_ARGS[@]}" -eq 2 ] && [ "$INSTALLED_VERSION" != "$CLAUDE_MEM_VERSION" ]; then
+  warn "Reusing installed Claude-Mem $INSTALLED_VERSION; this kit does not upgrade a shared installation."
 fi
 info "bundle: $BUNDLE_DIR"
 
@@ -189,7 +196,6 @@ if [ "$SKIP_TUNING" -eq 0 ]; then
 fi
 
 step "Starting the Claude-Mem worker"
-WORKER="$MARKETPLACE/plugin/scripts/worker-service.cjs"
 if [ ! -f "$WORKER" ]; then
   warn "worker script not found at $WORKER"
 elif [ "$DRY_RUN" -eq 1 ]; then
